@@ -1,0 +1,756 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Invisibly — Product Dependency Map</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Segoe UI', Arial, sans-serif;
+    background: #0f1923;
+    color: #e8edf2;
+    min-height: 100vh;
+    padding: 32px 24px 80px;
+  }
+
+  header { text-align: center; margin-bottom: 24px; }
+  header h1 { font-size: 26px; font-weight: 700; color: #fff; }
+  header p  { font-size: 13px; color: #7a90a8; margin-top: 6px; }
+
+  /* ── Filter bar ── */
+  .filter-bar {
+    display: flex; align-items: center; justify-content: center;
+    gap: 16px; margin-bottom: 32px; flex-wrap: wrap;
+  }
+  .filter-btn {
+    display: flex; align-items: center; gap: 8px;
+    padding: 8px 18px; border-radius: 20px; border: 1.5px solid #2d5a8e;
+    background: #111e2e; color: #a0b4c8; font-size: 13px; font-weight: 600;
+    cursor: pointer; transition: all .2s; letter-spacing: .3px;
+  }
+  .filter-btn:hover { border-color: #4d9de0; color: #e8edf2; }
+  .filter-btn.active { background: #1e3d6b; border-color: #4d9de0; color: #fff; }
+  .filter-btn .dot { width: 9px; height: 9px; border-radius: 50%; }
+  .dot-all   { background: #94a3b8; }
+  .dot-new   { background: #22c55e; }
+  .dot-jira  { background: #4d9de0; }
+  .filter-label { font-size: 12px; color: #3a5068; font-weight: 700; letter-spacing: .8px; text-transform: uppercase; }
+  .count-badge {
+    display: inline-block; background: rgba(255,255,255,.08); border-radius: 8px;
+    padding: 1px 7px; font-size: 11px; font-weight: 700; margin-left: 4px; color: #7a90a8;
+  }
+
+  /* ── Legend ── */
+  .legend {
+    display: flex; flex-wrap: wrap; gap: 12px;
+    justify-content: center; margin-bottom: 44px;
+  }
+  .legend-item { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #a0b4c8; }
+  .legend-dot  { width: 11px; height: 11px; border-radius: 50%; flex-shrink: 0; }
+
+  /* ── Map wrapper ── */
+  .map { max-width: 1200px; margin: 0 auto; display: flex; flex-direction: column; gap: 0; }
+
+  .layer-label {
+    font-size: 10px; font-weight: 700; letter-spacing: 1.6px;
+    text-transform: uppercase; color: #3a5068;
+    margin-bottom: 10px; padding-left: 4px;
+  }
+
+  .layer {
+    display: flex; justify-content: center;
+    gap: 18px; flex-wrap: wrap; padding: 0 8px;
+  }
+
+  /* Arrow connector */
+  .arrow-row {
+    display: flex; justify-content: center; gap: 18px;
+    margin: 8px 0; flex-wrap: wrap; align-items: flex-start;
+  }
+  .arrow-col { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  .arrow-line { width: 2px; height: 24px; background: linear-gradient(to bottom, #2d5a8e, #1e3a5f); }
+  .arrow-head {
+    width: 0; height: 0;
+    border-left: 5px solid transparent; border-right: 5px solid transparent;
+    border-top: 7px solid #1e3a5f;
+  }
+  .spine-note {
+    text-align: center; font-size: 10px; color: #2d4a6a;
+    letter-spacing: .4px; margin-bottom: 4px;
+  }
+
+  /* ── Node card ── */
+  .node {
+    background: #131f2e; border: 1px solid #1e3347;
+    border-radius: 10px; padding: 14px 14px 10px;
+    display: flex; flex-direction: column; gap: 8px;
+    transition: border-color .2s;
+  }
+  .node:hover { border-color: #2d5a8e; }
+
+  .node-header {
+    display: flex; align-items: flex-start;
+    justify-content: space-between; gap: 8px;
+  }
+  .node-title-wrap { flex: 1; }
+  .node-title {
+    font-size: 13px; font-weight: 700; color: #c8d8e8;
+    line-height: 1.3; margin-bottom: 4px;
+  }
+  .node-status { display: flex; gap: 5px; flex-wrap: wrap; }
+  .status-green  { background:#14532d; color:#4ade80; padding:2px 8px; border-radius:10px; font-size:10px; font-weight:600; }
+  .status-yellow { background:#422006; color:#fbbf24; padding:2px 8px; border-radius:10px; font-size:10px; font-weight:600; }
+  .status-red    { background:#450a0a; color:#f87171; padding:2px 8px; border-radius:10px; font-size:10px; font-weight:600; }
+
+  .node-badge {
+    background: #1a2d42; color: #4d9de0; border: 1px solid #1e3f66;
+    border-radius: 6px; font-size: 10px; font-weight: 700;
+    padding: 2px 8px; text-align: center; white-space: nowrap;
+    margin-bottom: 4px;
+  }
+  .count-pill {
+    text-align: center; font-size: 18px; font-weight: 800;
+    line-height: 1; padding-top: 2px;
+  }
+  .node-divider { height: 1px; background: #1e3347; margin: 0 -2px; }
+
+  /* ── Initiative list ── */
+  .node-list {
+    list-style: none; padding: 0; margin: 0;
+    display: flex; flex-direction: column; gap: 0;
+  }
+
+  .node-list li {
+    font-size: 11px; color: #7a90a8; line-height: 1.5;
+    padding: 2px 0 2px 10px; position: relative;
+    display: flex; align-items: baseline; gap: 5px;
+    transition: color .15s;
+  }
+  .node-list li::before { content: '·'; position: absolute; left: 2px; color: #3a5068; }
+  .node-list li:hover { color: #c8d8e8; }
+
+  /* NEW initiative styling */
+  .node-list li.item-new {
+    color: #d4fce4;
+    font-weight: 700;
+  }
+  .node-list li.item-new::before { content: '★'; color: #22c55e; font-size: 9px; top: 3px; }
+  .new-tag {
+    display: inline-block; background: #14532d; color: #4ade80;
+    font-size: 9px; font-weight: 800; padding: 1px 5px;
+    border-radius: 4px; letter-spacing: .4px; flex-shrink: 0;
+    text-transform: uppercase;
+  }
+
+  /* Jira ticket tag */
+  .jira-tag {
+    display: inline-block; background: #0c2340; color: #4d9de0;
+    font-size: 9px; font-weight: 600; padding: 1px 5px;
+    border-radius: 4px; letter-spacing: .3px; flex-shrink: 0;
+    opacity: .75;
+  }
+
+  /* Hidden state when filtering */
+  .item-jira.hidden  { display: none; }
+  .item-new.hidden-new { display: none; }
+
+  /* Color themes */
+  .theme-foundation .node-title { color:#4d9de0; }
+  .theme-foundation .count-pill  { color:#4d9de0; }
+  .theme-foundation { border-color:#1a3a60; }
+
+  .theme-ai .node-title { color:#9b72e8; }
+  .theme-ai .count-pill  { color:#9b72e8; }
+  .theme-ai { border-color:#2d1a5e; }
+
+  .theme-product .node-title { color:#3ecf8e; }
+  .theme-product .count-pill  { color:#3ecf8e; }
+  .theme-product { border-color:#0e3d2a; }
+
+  .theme-execution .node-title { color:#f0a045; }
+  .theme-execution .count-pill  { color:#f0a045; }
+  .theme-execution { border-color:#3d2000; }
+
+  .theme-reporting .node-title { color:#38bdf8; }
+  .theme-reporting .count-pill  { color:#38bdf8; }
+  .theme-reporting { border-color:#0e3050; }
+
+  .theme-iteration .node-title { color:#818cf8; }
+  .theme-iteration .count-pill  { color:#818cf8; }
+  .theme-iteration { border-color:#1e1a5e; }
+
+  .theme-support .node-title { color:#94a3b8; }
+  .theme-support .count-pill  { color:#94a3b8; }
+  .theme-support { border-color:#1e2d3d; }
+
+  /* ── Dependency table ── */
+  .section-title {
+    text-align: center; font-size: 14px; font-weight: 700;
+    color: #4d9de0; letter-spacing: .8px; text-transform: uppercase;
+    margin: 56px 0 16px;
+  }
+  .blocker-table { max-width: 1000px; margin: 0 auto; overflow-x: auto; }
+  .blocker-table table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .blocker-table th {
+    background: #0e1c2d; color: #4d9de0; font-weight: 700;
+    padding: 9px 12px; text-align: left; border-bottom: 1px solid #1e3347;
+    letter-spacing: .5px;
+  }
+  .blocker-table td { padding: 8px 12px; border-bottom: 1px solid #111e2e; color: #8aa0b8; }
+  .blocker-table tr:hover td { background: #131f2e; }
+  .risk-high { color: #f87171 !important; font-weight: 700; }
+  .risk-med  { color: #fbbf24 !important; font-weight: 700; }
+  .risk-low  { color: #4ade80 !important; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Invisibly — Product Dependency Map</h1>
+  <p>186 total initiatives &nbsp;·&nbsp; 33 new (no Jira / no owner) &nbsp;·&nbsp; 153 tracked in Jira &nbsp;·&nbsp; March 2026</p>
+</header>
+
+<!-- ── Filter bar ── -->
+<div class="filter-bar">
+  <span class="filter-label">Show:</span>
+  <button class="filter-btn active" id="btn-all" onclick="setFilter('all')">
+    <span class="dot dot-all"></span> All Initiatives <span class="count-badge" id="cnt-all">186</span>
+  </button>
+  <button class="filter-btn" id="btn-new" onclick="setFilter('new')">
+    <span class="dot dot-new"></span> New Only (no Jira) <span class="count-badge" id="cnt-new">33</span>
+  </button>
+  <button class="filter-btn" id="btn-jira" onclick="setFilter('jira')">
+    <span class="dot dot-jira"></span> Jira Tickets Only <span class="count-badge" id="cnt-jira">153</span>
+  </button>
+</div>
+
+<!-- ── Legend ── -->
+<div class="legend">
+  <div class="legend-item">
+    <span style="display:inline-flex;align-items:center;gap:4px;background:#14532d;color:#4ade80;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:700;">★ NEW</span>
+    <span>No Jira ticket · no owner assigned</span>
+  </div>
+  <div class="legend-item"><span class="legend-dot" style="background:#22c55e"></span>All new in tile</div>
+  <div class="legend-item"><span class="legend-dot" style="background:#f0a045"></span>Partially built</div>
+  <div class="legend-item"><span class="status-yellow">Fragile</span><span>&nbsp;Exists but brittle</span></div>
+  <div class="legend-item"><span class="status-red">Manual</span><span>&nbsp;No automation</span></div>
+  <div class="legend-item"><span class="status-red">Not built</span><span>&nbsp;Greenfield</span></div>
+</div>
+
+<div class="map">
+
+<!-- ══ LAYER 0 — FOUNDATION ══ -->
+<div class="layer-label">0 — Foundation (Everything depends on this)</div>
+<div class="layer">
+
+  <div class="node theme-foundation" style="width:260px" data-tile="onboarding">
+    <div class="node-header">
+      <div class="node-title-wrap">
+        <div class="node-title">Onboarding</div>
+        <div class="node-status"><span class="status-red">Not built</span></div>
+      </div>
+      <div>
+        <div class="node-badge">Auth</div>
+        <div class="count-pill" data-total="4">4</div>
+      </div>
+    </div>
+    <div class="node-divider"></div>
+    <ul class="node-list">
+      <li class="item-new"><span class="new-tag">new</span>User Account &amp; Access Model</li>
+      <li class="item-new"><span class="new-tag">new</span>First-Time User Experience (FTUE)</li>
+      <li class="item-new"><span class="new-tag">new</span>Manual Onboarding Process</li>
+      <li class="item-new"><span class="new-tag">new</span>Automated Onboarding Wizard</li>
+    </ul>
+  </div>
+
+  <div class="node theme-foundation" style="width:260px" data-tile="brand-setup">
+    <div class="node-header">
+      <div class="node-title-wrap">
+        <div class="node-title">Brand Setup</div>
+        <div class="node-status"><span class="status-yellow">Fragile</span></div>
+      </div>
+      <div>
+        <div class="node-badge">Brand</div>
+        <div class="count-pill" data-total="42">42</div>
+      </div>
+    </div>
+    <div class="node-divider"></div>
+    <ul class="node-list">
+      <li class="item-new"><span class="new-tag">new</span>Brand Profile Creation</li>
+      <li class="item-new"><span class="new-tag">new</span>Brand Asset Upload</li>
+      <li class="item-new"><span class="new-tag">new</span>AI Brand Intelligence</li>
+      <li class="item-new"><span class="new-tag">new</span>Multi-Brand Management</li>
+      <li class="item-new"><span class="new-tag">new</span>Brand System Anchoring</li>
+      <li class="item-jira"><span class="jira-tag">TECH-913</span>Add GA4 Data</li>
+      <li class="item-jira"><span class="jira-tag">TECH-852</span>Tests for Connector Service</li>
+      <li class="item-jira"><span class="jira-tag">TECH-850</span>Tests for UI Connector Service</li>
+      <li class="item-jira"><span class="jira-tag">TECH-845</span>Enable Unit Testing FE</li>
+      <li class="item-jira"><span class="jira-tag">TECH-843</span>RTR User Change to a Different Object</li>
+      <li class="item-jira"><span class="jira-tag">TECH-842</span>RTR User Location</li>
+      <li class="item-jira"><span class="jira-tag">TECH-822</span>Fix Template Access</li>
+      <li class="item-jira"><span class="jira-tag">TECH-820</span>Delete Client/Archive Client</li>
+      <li class="item-jira"><span class="jira-tag">TECH-819</span>Client Dashboard Access Preview</li>
+      <li class="item-jira"><span class="jira-tag">TECH-816</span>Integrate Bunny CDN</li>
+      <li class="item-jira"><span class="jira-tag">TECH-791</span>Deprecated Flag</li>
+      <li class="item-jira"><span class="jira-tag">TECH-784</span>AI Panel Users to Different Table</li>
+      <li class="item-jira"><span class="jira-tag">TECH-776</span>QA/PROD DB Error Logs</li>
+      <li class="item-jira"><span class="jira-tag">TECH-769</span>Geo Mapper 404 Response</li>
+      <li class="item-jira"><span class="jira-tag">TECH-765</span>Remove Stripe from Frontend</li>
+      <li class="item-jira"><span class="jira-tag">TECH-755</span>Datasource Pipeline Warning</li>
+      <li class="item-jira"><span class="jira-tag">TECH-754</span>Ability to Disable an Account</li>
+      <li class="item-jira"><span class="jira-tag">TECH-741</span>Ability to Delete Client/Dashboard</li>
+      <li class="item-jira"><span class="jira-tag">TECH-714</span>Replace spaCy library</li>
+      <li class="item-jira"><span class="jira-tag">TECH-712</span>Cleanup Geocode BE/FE</li>
+      <li class="item-jira"><span class="jira-tag">TECH-701</span>Clean up dependencies</li>
+      <li class="item-jira"><span class="jira-tag">TECH-555</span>.env mappings cleaned up</li>
+      <li class="item-jira"><span class="jira-tag">TECH-542</span>BE - Cleanup requirements file</li>
+      <li class="item-jira"><span class="jira-tag">TECH-443</span>Interview Agents - Plan Next Steps for PoC</li>
+      <li class="item-jira"><span class="jira-tag">TECH-417</span>Investigate Users in DB</li>
+      <li class="item-jira"><span class="jira-tag">TECH-399</span>Token Expiration?</li>
+      <li class="item-jira"><span class="jira-tag">TECH-292</span>Clear Out Staging Table Job - TECH DEBT</li>
+      <li class="item-jira"><span class="jira-tag">TECH-291</span>RTR - Remove Pixels after Fire - TECH DEBT</li>
+      <li class="item-jira"><span class="jira-tag">TECH-268</span>Datasource Versioning - TECH DEBT</li>
+      <li class="item-jira"><span class="jira-tag">TECH-252</span>Adjust CORS to have more fine grained permissions</li>
+      <li class="item-jira"><span class="jira-tag">TECH-237</span>Dashboard returns a 404 but still loads</li>
+      <li class="item-jira"><span class="jira-tag">TECH-235</span>Optimize FE Build</li>
+      <li class="item-jira"><span class="jira-tag">TECH-215</span>Add Extra Check for Prod Deployment (ALL)</li>
+      <li class="item-jira"><span class="jira-tag">TECH-116</span>Enable reset password and forgot password</li>
+      <li class="item-jira"><span class="jira-tag">TECH-64</span>Look into LiteLLM</li>
+      <li class="item-jira"><span class="jira-tag">TECH-62</span>Consolidate Answer Logic into Common Function/View/Serializer</li>
+      <li class="item-jira"><span class="jira-tag">TECH-861</span>Job Posting on Website</li>
+    </ul>
+  </div>
+
+  <div class="node theme-support" style="width:260px" data-tile="integration">
+    <div class="node-header">
+      <div class="node-title-wrap">
+        <div class="node-title">Integration &amp; Data Layer</div>
+        <div class="node-status"><span class="status-red">Manual</span></div>
+      </div>
+      <div>
+        <div class="node-badge">Infra</div>
+        <div class="count-pill" data-total="6">6</div>
+      </div>
+    </div>
+    <div class="node-divider"></div>
+    <ul class="node-list">
+      <li class="item-jira"><span class="jira-tag">TECH-351</span>Data Reconciliation</li>
+      <li class="item-jira"><span class="jira-tag">TECH-263</span>Documentation for Datasources</li>
+      <li class="item-jira"><span class="jira-tag">TECH-243</span>BE - Zipcode data for Datasources</li>
+      <li class="item-jira"><span class="jira-tag">TECH-860</span>Connector Service Alerts</li>
+      <li class="item-jira"><span class="jira-tag">TECH-851</span>Cleanup UI DatasourceDetailPage</li>
+      <li class="item-jira"><span class="jira-tag">TECH-503</span>MCP Server/Proxy</li>
+    </ul>
+  </div>
+
+</div><!-- /layer 0 -->
+
+<div class="arrow-row">
+  <div class="arrow-col"><div class="arrow-line"></div><div class="arrow-head"></div></div>
+  <div class="arrow-col"><div class="arrow-line"></div><div class="arrow-head"></div></div>
+  <div class="arrow-col"><div class="arrow-line"></div><div class="arrow-head"></div></div>
+</div>
+<div class="spine-note">Brand entity must exist before any downstream module can function</div>
+
+<!-- ══ LAYER 1 — PRODUCT TOOLS ══ -->
+<div class="layer-label" style="margin-top:14px">1 — Product Tools (Parallel tracks, all require Brand)</div>
+<div class="layer">
+
+  <div class="node theme-product" style="width:240px" data-tile="creative">
+    <div class="node-header">
+      <div class="node-title-wrap">
+        <div class="node-title">Creative Testing</div>
+        <div class="node-status"><span class="status-yellow">Fragile</span></div>
+      </div>
+      <div>
+        <div class="node-badge">Creative</div>
+        <div class="count-pill" data-total="16">16</div>
+      </div>
+    </div>
+    <div class="node-divider"></div>
+    <ul class="node-list">
+      <li class="item-new"><span class="new-tag">new</span>Creative Upload &amp; Management</li>
+      <li class="item-new"><span class="new-tag">new</span>Creative Health Score</li>
+      <li class="item-new"><span class="new-tag">new</span>Creative vs Panel Testing</li>
+      <li class="item-new"><span class="new-tag">new</span>AI Feedback Summary</li>
+      <li class="item-new"><span class="new-tag">new</span>Iteration Trigger</li>
+      <li class="item-jira"><span class="jira-tag">TECH-846</span>Omit Dashes/NA/Null on Top Serving Apps/Domains</li>
+      <li class="item-jira"><span class="jira-tag">TECH-753</span>Commission Dashboard</li>
+      <li class="item-jira"><span class="jira-tag">TECH-747</span>Weight Answers Based on Results of Single Question</li>
+      <li class="item-jira"><span class="jira-tag">TECH-740</span>Client Recommendation Agent</li>
+      <li class="item-jira"><span class="jira-tag">TECH-685</span>RTR - Improvements</li>
+      <li class="item-jira"><span class="jira-tag">TECH-684</span>No Metrics if Impressions Below 200</li>
+      <li class="item-jira"><span class="jira-tag">TECH-682</span>Filter Zipcodes by City/State and make Scrollable or View More</li>
+      <li class="item-jira"><span class="jira-tag">TECH-667</span>Shorter Tags for DV360 RTR</li>
+      <li class="item-jira"><span class="jira-tag">TECH-591</span>Screenshotter</li>
+      <li class="item-jira"><span class="jira-tag">TECH-393</span>[WEB] - Free form cannot have feedback</li>
+      <li class="item-jira"><span class="jira-tag">TECH-392</span>[RTR] - Free form cannot have feedback</li>
+    </ul>
+  </div>
+
+  <div class="node theme-product" style="width:240px" data-tile="survey">
+    <div class="node-header">
+      <div class="node-title-wrap">
+        <div class="node-title">Survey / Panel</div>
+        <div class="node-status"><span class="status-yellow">Fragile</span></div>
+      </div>
+      <div>
+        <div class="node-badge">Survey</div>
+        <div class="count-pill" data-total="30">30</div>
+      </div>
+    </div>
+    <div class="node-divider"></div>
+    <ul class="node-list">
+      <li class="item-new"><span class="new-tag">new</span>Default Panel Builder</li>
+      <li class="item-new"><span class="new-tag">new</span>Advanced AI Panel Refinement</li>
+      <li class="item-new"><span class="new-tag">new</span>Panel Save &amp; Management</li>
+      <li class="item-new"><span class="new-tag">new</span>Survey Builder</li>
+      <li class="item-new"><span class="new-tag">new</span>AI Survey Responder Layer</li>
+      <li class="item-new"><span class="new-tag">new</span>AI Survey Summary Engine</li>
+      <li class="item-jira"><span class="jira-tag">TECH-903</span>Ability to Combine Similar or Nearly identical Surveys</li>
+      <li class="item-jira"><span class="jira-tag">TECH-897</span>Ability to View/Filter Feedback/Responses on Overview Beta</li>
+      <li class="item-jira"><span class="jira-tag">TECH-896</span>Add Summaries to Overview Beta Tab Survey Level</li>
+      <li class="item-jira"><span class="jira-tag">TECH-895</span>Add Summaries to Overview Beta Tab Question Level</li>
+      <li class="item-jira"><span class="jira-tag">TECH-894</span>Move over to new Overview (Beta) tab</li>
+      <li class="item-jira"><span class="jira-tag">TECH-893</span>Survey Results Filter Drawer</li>
+      <li class="item-jira"><span class="jira-tag">TECH-812</span>Cleanup Survey Endpoints File (FE)</li>
+      <li class="item-jira"><span class="jira-tag">TECH-800</span>RTR Survey Results into BigQuery for Victory</li>
+      <li class="item-jira"><span class="jira-tag">TECH-787</span>Add Pixel to Live Survey/Edit Live Survey</li>
+      <li class="item-jira"><span class="jira-tag">TECH-774</span>Question after FreeForm causes Error Survey Responder</li>
+      <li class="item-jira"><span class="jira-tag">TECH-746</span>Stress Test Survey Answer RTR</li>
+      <li class="item-jira"><span class="jira-tag">TECH-731</span>RTR - View Results</li>
+      <li class="item-jira"><span class="jira-tag">TECH-703</span>Survey Results at End of RTR</li>
+      <li class="item-jira"><span class="jira-tag">TECH-464</span>Flag Survey User Answers</li>
+      <li class="item-jira"><span class="jira-tag">TECH-429</span>FE - Survey Branching Preview Text Cutoff</li>
+      <li class="item-jira"><span class="jira-tag">TECH-428</span>Question Type: Multi-Select with Forced Number of Selections</li>
+      <li class="item-jira"><span class="jira-tag">TECH-409</span>BE - Back out Survey Run table</li>
+      <li class="item-jira"><span class="jira-tag">TECH-407</span>FE - Pulse Polling on any Survey</li>
+      <li class="item-jira"><span class="jira-tag">TECH-358</span>BE - Refactor Survey Views and Serializers</li>
+      <li class="item-jira"><span class="jira-tag">TECH-228</span>FE - Survey Creator Toolbar</li>
+      <li class="item-jira"><span class="jira-tag">TECH-226</span>BE - Survey Creation AI Support</li>
+      <li class="item-jira"><span class="jira-tag">TECH-193</span>Branching Support / Toast Support CSV Upload</li>
+      <li class="item-jira"><span class="jira-tag">TECH-87</span>Fine Grained Survey Permissions</li>
+      <li class="item-jira"><span class="jira-tag">TECH-40</span>BE - Generate TXT file of survey results, summary, media plan</li>
+    </ul>
+  </div>
+
+  <div class="node theme-support" style="width:240px" data-tile="billing">
+    <div class="node-header">
+      <div class="node-title-wrap">
+        <div class="node-title">Billing &amp; Contracts</div>
+        <div class="node-status"><span class="status-red">Manual</span></div>
+      </div>
+      <div>
+        <div class="node-badge">Billing</div>
+        <div class="count-pill" data-total="17">17</div>
+      </div>
+    </div>
+    <div class="node-divider"></div>
+    <ul class="node-list">
+      <li class="item-jira"><span class="jira-tag">TECH-885</span>Billing Validation Using BigQuery Tables</li>
+      <li class="item-jira"><span class="jira-tag">TECH-877</span>Issues with Quickbooks Token</li>
+      <li class="item-jira"><span class="jira-tag">TECH-870</span>Create Billing Tables</li>
+      <li class="item-jira"><span class="jira-tag">TECH-840</span>Billing Validation</li>
+      <li class="item-jira"><span class="jira-tag">TECH-830</span>Failure Notification on QB Refresh Token</li>
+      <li class="item-jira"><span class="jira-tag">TECH-798</span>Download Invoice</li>
+      <li class="item-jira"><span class="jira-tag">TECH-727</span>Handle Orphan Line Items and Invoices</li>
+      <li class="item-jira"><span class="jira-tag">TECH-713</span>Hide/Unhide Bug With Invoice Level</li>
+      <li class="item-jira"><span class="jira-tag">TECH-689</span>Empty Invoice Synced Bug</li>
+      <li class="item-jira"><span class="jira-tag">TECH-658</span>Quickbooks Integration</li>
+      <li class="item-jira"><span class="jira-tag">TECH-629</span>Track Who Makes Changes Line Item/Invoice</li>
+      <li class="item-jira"><span class="jira-tag">TECH-611</span>PO Number Added to Invoice</li>
+      <li class="item-jira"><span class="jira-tag">TECH-574</span>IO Issues</li>
+      <li class="item-jira"><span class="jira-tag">TECH-403</span>Connector Service Billing Validation</li>
+      <li class="item-jira"><span class="jira-tag">TECH-384</span>BE - SPIKE: Investigate Integrations with Quickbooks</li>
+      <li class="item-jira"><span class="jira-tag">TECH-556</span>FE - Attach IOs to Invoice Creation</li>
+      <li class="item-jira"><span class="jira-tag">TECH-540</span>BE - Attach IOs to Invoice Creation</li>
+    </ul>
+  </div>
+
+</div><!-- /layer 1 -->
+
+<div class="arrow-row">
+  <div class="arrow-col"><div class="arrow-line"></div><div class="arrow-head"></div></div>
+  <div class="arrow-col"><div class="arrow-line"></div><div class="arrow-head"></div></div>
+  <div class="arrow-col"><div class="arrow-line"></div><div class="arrow-head"></div></div>
+</div>
+<div class="spine-note">Valid billing must exist before any campaign can be deployed</div>
+
+<!-- ══ LAYER 2 — DEPLOYMENT ══ -->
+<div class="layer-label" style="margin-top:14px">2 — Deployment (Requires: Brand + Creative + Billing + DSP Integration)</div>
+<div class="layer">
+
+  <div class="node theme-execution" style="width:300px" data-tile="deploy">
+    <div class="node-header">
+      <div class="node-title-wrap">
+        <div class="node-title">Deploy / Run Ads</div>
+        <div class="node-status"><span class="status-red">Manual</span></div>
+      </div>
+      <div>
+        <div class="node-badge">Deploy</div>
+        <div class="count-pill" data-total="21">21</div>
+      </div>
+    </div>
+    <div class="node-divider"></div>
+    <ul class="node-list">
+      <li class="item-new"><span class="new-tag">new</span>Deploy UI Step</li>
+      <li class="item-new"><span class="new-tag">new</span>DSP API Integration</li>
+      <li class="item-new"><span class="new-tag">new</span>Campaign Setup Automation</li>
+      <li class="item-new"><span class="new-tag">new</span>Deployment Status Tracking</li>
+      <li class="item-new"><span class="new-tag">new</span>Self-Service vs Managed Toggle</li>
+      <li class="item-jira"><span class="jira-tag">TECH-905</span>Alter Nexxen Connector to Follow Yahoo DSP Patterns</li>
+      <li class="item-jira"><span class="jira-tag">TECH-855</span>Show Creative on Dashboards (Google Ads)</li>
+      <li class="item-jira"><span class="jira-tag">TECH-853</span>Show Creative on Dashboards (Meta)</li>
+      <li class="item-jira"><span class="jira-tag">TECH-809</span>SKU is archived, force update</li>
+      <li class="item-jira"><span class="jira-tag">TECH-794</span>Performance Dashboard Toggle Actualized Revenue vs Real</li>
+      <li class="item-jira"><span class="jira-tag">TECH-793</span>Client Pacing Dashboard</li>
+      <li class="item-jira"><span class="jira-tag">TECH-734</span>Show Creative on Dashboards (Yahoo DSP)</li>
+      <li class="item-jira"><span class="jira-tag">TECH-717</span>PPC - Google Ads Keywords</li>
+      <li class="item-jira"><span class="jira-tag">TECH-693</span>Changing a SKU will update margin where appropriate</li>
+      <li class="item-jira"><span class="jira-tag">TECH-674</span>RTR Running Cost on Performance Dashboard</li>
+      <li class="item-jira"><span class="jira-tag">TECH-664</span>Performance graphed month vs last month</li>
+      <li class="item-jira"><span class="jira-tag">TECH-601</span>Performance Goals</li>
+      <li class="item-jira"><span class="jira-tag">TECH-584</span>Yahoo DSP API Auth Changes for 2026</li>
+      <li class="item-jira"><span class="jira-tag">TECH-539</span>Compare performance and track optimizations</li>
+      <li class="item-jira"><span class="jira-tag">TECH-479</span>Yahoo DSP Device Dimensions</li>
+      <li class="item-jira"><span class="jira-tag">TECH-267</span>Replace Yahoo DSP API Keys with new Keys - TECH DEBT</li>
+    </ul>
+  </div>
+
+  <div class="node theme-execution" style="width:300px" data-tile="test-creative">
+    <div class="node-header">
+      <div class="node-title-wrap">
+        <div class="node-title">Test Creative (In-Flight)</div>
+        <div class="node-status"><span class="status-yellow">Fragile</span></div>
+      </div>
+      <div>
+        <div class="node-badge">Test</div>
+        <div class="count-pill" data-total="13">13</div>
+      </div>
+    </div>
+    <div class="node-divider"></div>
+    <ul class="node-list">
+      <li class="item-jira"><span class="jira-tag">TECH-904</span>Trend Image Views</li>
+      <li class="item-jira"><span class="jira-tag">TECH-892</span>Cannot remove campaigns from client assignment</li>
+      <li class="item-jira"><span class="jira-tag">TECH-817</span>Create a New Tag that Serves Images</li>
+      <li class="item-jira"><span class="jira-tag">TECH-744</span>Campaigns List endpoint taking forever to return</li>
+      <li class="item-jira"><span class="jira-tag">TECH-743</span>Campaigns not handling nulls on companies</li>
+      <li class="item-jira"><span class="jira-tag">TECH-719</span>Ability to Archive Accounts/Campaigns</li>
+      <li class="item-jira"><span class="jira-tag">TECH-698</span>Loading State for Accounts and Campaigns Tab</li>
+      <li class="item-jira"><span class="jira-tag">TECH-451</span>BE - Add Client, Advertiser, Campaign to Survey</li>
+      <li class="item-jira"><span class="jira-tag">TECH-445</span>The data loads twice the first time when you go to the campaign reporter</li>
+      <li class="item-jira"><span class="jira-tag">TECH-431</span>Campaign Reporter Chat Improvements</li>
+      <li class="item-jira"><span class="jira-tag">TECH-342</span>Images Disappear on Survey Creation after Clicking 'Add New Answer'</li>
+      <li class="item-jira"><span class="jira-tag">TECH-300</span>Data Pre-processing &amp; prompt upgrades for Campaign Reporter</li>
+      <li class="item-jira"><span class="jira-tag">TECH-179</span>BE - Upload Custom Report (Campaign Reporter)</li>
+    </ul>
+  </div>
+
+</div><!-- /layer 2 -->
+
+<div class="arrow-row">
+  <div class="arrow-col"><div class="arrow-line"></div><div class="arrow-head"></div></div>
+  <div class="arrow-col"><div class="arrow-line"></div><div class="arrow-head"></div></div>
+</div>
+
+<!-- ══ LAYER 3 — REPORTING ══ -->
+<div class="layer-label" style="margin-top:14px">3 — Reporting (Requires: deployed campaigns + clean data pipeline)</div>
+<div class="layer">
+
+  <div class="node theme-reporting" style="width:300px" data-tile="reporting">
+    <div class="node-header">
+      <div class="node-title-wrap">
+        <div class="node-title">Unified Reporting</div>
+        <div class="node-status"><span class="status-yellow">Fragile</span></div>
+      </div>
+      <div>
+        <div class="node-badge">Results</div>
+        <div class="count-pill" data-total="21">21</div>
+      </div>
+    </div>
+    <div class="node-divider"></div>
+    <ul class="node-list">
+      <li class="item-new"><span class="new-tag">new</span>Unified Reporting Dashboard</li>
+      <li class="item-new"><span class="new-tag">new</span>Brand-Level Reporting</li>
+      <li class="item-new"><span class="new-tag">new</span>AI Performance Insights</li>
+      <li class="item-new"><span class="new-tag">new</span>Reporting-to-Action Bridge</li>
+      <li class="item-jira"><span class="jira-tag">TECH-911</span>Async (loading progress bar)</li>
+      <li class="item-jira"><span class="jira-tag">TECH-874</span>Move Client Users over to Reporting Dashboard</li>
+      <li class="item-jira"><span class="jira-tag">TECH-837</span>For Nexxen/Yahoo Ability to Download Report Directly for Validation of Billing Data</li>
+      <li class="item-jira"><span class="jira-tag">TECH-834</span>New Reporter Location Improvements</li>
+      <li class="item-jira"><span class="jira-tag">TECH-833</span>New Reporter Line Items Copying</li>
+      <li class="item-jira"><span class="jira-tag">TECH-759</span>Client Dashboard Edit View Improvements (new ui)</li>
+      <li class="item-jira"><span class="jira-tag">TECH-736</span>Update Location Colors on Zipcode Map</li>
+      <li class="item-jira"><span class="jira-tag">TECH-735</span>DMA List Card for Reporting Dashboard (New)</li>
+      <li class="item-jira"><span class="jira-tag">TECH-724</span>Default Client Views</li>
+      <li class="item-jira"><span class="jira-tag">TECH-697</span>Sync Dashboard</li>
+      <li class="item-jira"><span class="jira-tag">TECH-695</span>Reset Bringing in Wrong CTV numbers</li>
+      <li class="item-jira"><span class="jira-tag">TECH-683</span>Downloadable Reports Improvements</li>
+      <li class="item-jira"><span class="jira-tag">TECH-598</span>Geo Mapper Future Improvements</li>
+      <li class="item-jira"><span class="jira-tag">TECH-487</span>Upload Validation Report</li>
+      <li class="item-jira"><span class="jira-tag">TECH-394</span>TECH-DEBT - Refactor Report Views into Reports App</li>
+      <li class="item-jira"><span class="jira-tag">TECH-355</span>BE - Display Demographics</li>
+      <li class="item-jira"><span class="jira-tag">TECH-164</span>BE - List of reports/summaries a user has generated</li>
+    </ul>
+  </div>
+
+  <div class="node theme-ai" style="width:300px" data-tile="ai-insights">
+    <div class="node-header">
+      <div class="node-title-wrap">
+        <div class="node-title">AI Insights &amp; Campaign Reporter</div>
+        <div class="node-status"><span class="status-yellow">Fragile</span></div>
+      </div>
+      <div>
+        <div class="node-badge">AI</div>
+        <div class="count-pill" data-total="9">9</div>
+      </div>
+    </div>
+    <div class="node-divider"></div>
+    <ul class="node-list">
+      <li class="item-jira"><span class="jira-tag">TECH-359</span>Manage Message History and Context</li>
+      <li class="item-jira"><span class="jira-tag">TECH-233</span>BE - Fetch Conversation History by Thread Id</li>
+      <li class="item-jira"><span class="jira-tag">TECH-437</span>Overall Data for a Client</li>
+      <li class="item-jira"><span class="jira-tag">TECH-39</span>BE - Download Media Plan</li>
+      <li class="item-jira"><span class="jira-tag">TECH-38</span>FE - Download Media Plan</li>
+      <li class="item-jira"><span class="jira-tag">TECH-41</span>FE - Download TXT file for dropping into chatgpt</li>
+      <li class="item-jira"><span class="jira-tag">TECH-25</span>BE - Allow Branded PDF Export, CSV Export</li>
+      <li class="item-jira"><span class="jira-tag">TECH-621</span>Client Management Improvements</li>
+      <li class="item-jira"><span class="jira-tag">TECH-414</span>BE - Password Recovery</li>
+    </ul>
+  </div>
+
+</div><!-- /layer 3 -->
+
+<div class="arrow-row">
+  <div class="arrow-col"><div class="arrow-line"></div><div class="arrow-head"></div></div>
+  <div class="arrow-col"><div class="arrow-line"></div><div class="arrow-head"></div></div>
+</div>
+<div class="spine-note">No clean reporting data = no AI recommendations</div>
+
+<!-- ══ LAYER 4 — ITERATION ══ -->
+<div class="layer-label" style="margin-top:14px">4 — Iteration / Closed-Loop (Requires: all layers above)</div>
+<div class="layer">
+
+  <div class="node theme-iteration" style="width:280px" data-tile="closed-loop">
+    <div class="node-header">
+      <div class="node-title-wrap">
+        <div class="node-title">Closed-Loop Learning</div>
+        <div class="node-status"><span class="status-red">Not built</span></div>
+      </div>
+      <div>
+        <div class="node-badge">Loop</div>
+        <div class="count-pill" data-total="4">4</div>
+      </div>
+    </div>
+    <div class="node-divider"></div>
+    <ul class="node-list">
+      <li class="item-new"><span class="new-tag">new</span>Results → Insight Engine</li>
+      <li class="item-new"><span class="new-tag">new</span>Insight → Recommendation</li>
+      <li class="item-new"><span class="new-tag">new</span>Recommendation → Action</li>
+      <li class="item-new"><span class="new-tag">new</span>Closed-Loop Learning System</li>
+    </ul>
+  </div>
+
+  <div class="node theme-iteration" style="width:280px" data-tile="revenue">
+    <div class="node-header">
+      <div class="node-title-wrap">
+        <div class="node-title">Revenue &amp; Adoption Growth</div>
+        <div class="node-status"><span class="status-red">Not built</span></div>
+      </div>
+      <div>
+        <div class="node-badge">Growth</div>
+        <div class="count-pill" data-total="3">3</div>
+      </div>
+    </div>
+    <div class="node-divider"></div>
+    <ul class="node-list">
+      <li class="item-jira"><span class="jira-tag">TECH-676</span>Contractor View Init</li>
+      <li class="item-jira"><span class="jira-tag">TECH-749</span>Website Form - Send Source</li>
+      <li class="item-jira"><span class="jira-tag">TECH-748</span>AI Copy for Website</li>
+    </ul>
+  </div>
+
+</div><!-- /layer 4 -->
+
+<!-- ── Initiative count summary ── -->
+<div style="text-align:center; margin-top:48px; font-size:12px; color:#2d4055; letter-spacing:.5px;">
+  <span style="color:#3a5068; font-weight:700;" id="summary-total">186 total initiatives</span>
+  &nbsp;·&nbsp; <span id="summary-new" style="color:#22c55e; font-weight:700;">33 new (no Jira)</span>
+  &nbsp;·&nbsp; <span id="summary-jira" style="color:#4d9de0;">153 tracked in Jira</span>
+</div>
+
+<!-- ── Dependency matrix ── -->
+<div class="section-title">Initiative Dependency Matrix</div>
+<div class="blocker-table">
+  <table>
+    <thead>
+      <tr>
+        <th>Module</th>
+        <th>Total</th>
+        <th>New</th>
+        <th>Depends On</th>
+        <th>Blocks</th>
+        <th>Risk</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td><strong>Onboarding</strong></td><td>4</td><td style="color:#22c55e;font-weight:700;">4</td><td>—</td><td>Everything downstream</td><td class="risk-high">HIGH</td></tr>
+      <tr><td><strong>Brand Setup</strong></td><td>42</td><td style="color:#22c55e;font-weight:700;">5</td><td>User Auth</td><td>Creative, Survey, Deploy, Reporting, Iteration</td><td class="risk-high">HIGH</td></tr>
+      <tr><td><strong>Integration &amp; Data</strong></td><td>6</td><td>0</td><td>Brand Entity</td><td>Deploy, Reporting, Billing validation</td><td class="risk-high">HIGH</td></tr>
+      <tr><td><strong>Creative Testing</strong></td><td>16</td><td style="color:#22c55e;font-weight:700;">5</td><td>Brand Entity, Creative Upload</td><td>Health Score, AI Feedback, Deploy</td><td class="risk-med">MED</td></tr>
+      <tr><td><strong>Survey / Panel</strong></td><td>30</td><td style="color:#22c55e;font-weight:700;">6</td><td>Brand Entity, Survey Builder</td><td>RTR Results, AI Summaries, Reporting</td><td class="risk-med">MED</td></tr>
+      <tr><td><strong>Billing &amp; Contracts</strong></td><td>17</td><td>0</td><td>Brand Entity, QB Integration</td><td>Deploy (can't run ads without valid billing)</td><td class="risk-high">HIGH</td></tr>
+      <tr><td><strong>Deploy / Run Ads</strong></td><td>21</td><td style="color:#22c55e;font-weight:700;">5</td><td>Brand + Creative + Billing + DSP</td><td>In-flight testing, Reporting, Iteration</td><td class="risk-high">HIGH</td></tr>
+      <tr><td><strong>Test Creative (In-Flight)</strong></td><td>13</td><td>0</td><td>Deploy, DSP connectors live</td><td>Performance reporting, pacing</td><td class="risk-med">MED</td></tr>
+      <tr><td><strong>Unified Reporting</strong></td><td>21</td><td style="color:#22c55e;font-weight:700;">4</td><td>Deploy, BigQuery, Datasource ingestion</td><td>AI insights, client deliverables, iteration</td><td class="risk-med">MED</td></tr>
+      <tr><td><strong>AI Insights &amp; Campaign Reporter</strong></td><td>9</td><td>0</td><td>Reporting data, clean data pipeline</td><td>Closed-loop learning, recommendations</td><td class="risk-med">MED</td></tr>
+      <tr><td><strong>Closed-Loop Learning</strong></td><td>4</td><td style="color:#22c55e;font-weight:700;">4</td><td>All layers above</td><td>Revenue &amp; adoption growth</td><td class="risk-low">LOW (not blocking now)</td></tr>
+      <tr><td><strong>Revenue &amp; Adoption Growth</strong></td><td>3</td><td>0</td><td>Closed-loop + Reporting</td><td>—</td><td class="risk-low">LOW (not blocking now)</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<div style="text-align:center; margin-top:40px; font-size:11px; color:#2d4055;">
+  Generated from Invisibly Roadmap Tracker · 186 initiatives · March 2026
+</div>
+
+</body>
+
+<script>
+  let currentFilter = 'all';
+
+  function setFilter(mode) {
+    currentFilter = mode;
+
+    // Update button states
+    document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+    document.getElementById('btn-' + mode).classList.add('active');
+
+    const jiraItems = document.querySelectorAll('.item-jira');
+    const newItems  = document.querySelectorAll('.item-new');
+
+    if (mode === 'all') {
+      jiraItems.forEach(el => el.classList.remove('hidden'));
+      newItems.forEach(el => el.classList.remove('hidden-new'));
+    } else if (mode === 'new') {
+      jiraItems.forEach(el => el.classList.add('hidden'));
+      newItems.forEach(el => el.classList.remove('hidden-new'));
+    } else if (mode === 'jira') {
+      jiraItems.forEach(el => el.classList.remove('hidden'));
+      newItems.forEach(el => el.classList.add('hidden-new'));
+    }
+
+    // Update count pills per tile
+    document.querySelectorAll('.node').forEach(node => {
+      const pill  = node.querySelector('.count-pill');
+      const total = parseInt(pill.dataset.total, 10);
+      const visNew  = node.querySelectorAll('.item-new:not(.hidden-new)').length;
+      const visJira = node.querySelectorAll('.item-jira:not(.hidden)').length;
+      const visible = visNew + visJira;
+      pill.textContent = mode === 'all' ? total : visible;
+    });
+  }
+</script>
+</html>
